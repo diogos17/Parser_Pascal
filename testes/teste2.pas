@@ -1,4 +1,4 @@
-program teste;
+pRoGram teste;
 var
   a, b, soma : integer;
   r : real;

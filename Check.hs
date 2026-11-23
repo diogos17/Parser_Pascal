@@ -16,7 +16,7 @@ import Control.Monad.Writer
 -- Tabela de simbolos: nome da variavel e o seu tipo
 -- (os tipos so serao usados na segunda parte do trabalho)
 type SymTab = [(String, Type)]
-type CheckM = ReaderT SymTab (Writer[String])  --O readerT passa a informacao da tabela de simbolos no background e o writter accumula possiveis erros na
+type CheckM = ReaderT SymTab (Writer[String])  --O readerT passa a informacao da tabela de simbolos no background e o writer accumula possiveis erros na
 
 buildSymTab :: [VarDecl] -> SymTab
 buildSymTab vars = [(n, t) | VarDecl ns t <- vars, n <- ns]
