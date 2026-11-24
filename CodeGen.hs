@@ -2,22 +2,32 @@ module CodeGen (genProgram) where
 
 import AST
 import TAC
-import Control.Monad.State
-import Control.Monad.Writer
+import Control.Monad.State (State, evalState, get, put)
 
--- Contadores (temporarios, etiquetas) no State; o codigo gerado no Writer.
--- E o mesmo padrao do Check.hs: la o Writer acumulava erros, aqui acumula instrucoes.
+-- Os contadores (temporarios, etiquetas) vivem num State.
+-- As funcoes de traducao DEVOLVEM a lista de instrucoes (como no slide),
+-- em vez de as emitir para um Writer.
 type Counters = (Int, Int)
-type GenM     = StateT Counters (Writer [Instr])
+type GenM     = State Counters
+
+-- Tabela: nome da variavel Pascal -> temporario que a representa
+type Table = [(String, Temp)]
+
+buildTable :: [VarDecl] -> Table
+buildTable vars = [(n, "v_" ++ n) | VarDecl ns _ <- vars, n <- ns]
+
+-- lookup(id, table) do slide. O Check ja garantiu que a variavel existe.
+lookupVar :: Table -> String -> Temp
+lookupVar table v = case lookup v table of
+  Just t  -> t
+  Nothing -> error ("variavel nao declarada: " ++ v)
 
 genProgram :: Program -> [Instr]
-genProgram (Program _ _ body) =
-  execWriter (evalStateT (mapM_ transCmd body) (0, 0))
+genProgram (Program _ vars body) =
+  evalState (fmap concat (mapM (transCmd table) body)) (0, 0)
+  where table = buildTable vars
 
 -- ===== Auxiliares =====
-emit :: Instr -> GenM ()
-emit i = tell [i]
-
 newTemp :: GenM Temp
 newTemp = do
   (t, l) <- get
@@ -30,44 +40,89 @@ newLabel = do
   put (t, l + 1)
   return ("L" ++ show l)
 
--- Prefixo para desambiguar uma variavel
-varName :: String -> Temp
-varName v = "v_" ++ v
 
 -- ===== Comandos =====
-transCmd :: Cmd -> GenM ()
-transCmd (Assign v e) = do
-  t <- transNum e
-  emit (MOVE (varName v) t)
-transCmd (Block cs) = mapM_ transCmd cs
--- transCmd (If bExp c) = do
---   l1 <- newLabel 
---   l2 <- newLabel
-transCmd _          = error "por fazer"
+-- transStm(stm, table): lista de instrucoes do comando
+--Notas: <- é para associar um valor a um monad;
+transCmd :: Table -> Cmd -> GenM [Instr]
+transCmd table (Assign v e) = do
+  let dest = lookupVar table v    -- dest = lookup(id, table)
+  code <- transExpr table e dest
+  return code         
+transCmd table (Block cs) = do
+  codes <- mapM (transCmd table) cs              -- code_1 ... code_n
+  return (concat codes)                          -- code_1 ++ ... ++ code_n
+transCmd table (If c t Nothing) = do     -- if sem else
+  ltrue <- newLabel
+  lend  <- newLabel
+  condCode <- transCond table c ltrue lend
+  thenCode <- transCmd table t
+  return (condCode ++ [LABEL ltrue] ++ thenCode ++ [LABEL lend])
+transCmd table (If c t (Just e)) = do    --if com else
+  ltrue  <- newLabel
+  lfalse <- newLabel
+  lend   <- newLabel
+  condCode <- transCond table c ltrue lfalse
+  thenCode <- transCmd table t
+  elseCode <- transCmd table e
+  return (condCode ++ [LABEL ltrue] ++ thenCode
+                   ++ [JUMP lend, LABEL lfalse] ++ elseCode
+                   ++ [LABEL lend])
+transCmd table (While cond cmd) = do
+  loop <- newLabel 
+  ltrue <- newLabel
+  lfalse <- newLabel
+  code1 <- transCond table cond ltrue lfalse
+  code2 <- transCmd table cmd
+  return ([LABEL loop] ++ code1 ++ [LABEL ltrue] ++ code2 ++ [JUMP loop, LABEL lfalse])
+transCmd _ _ = error "por fazer"
 
 -- ===== Expressoes numericas =====
--- Devolve o temporario/variavel onde fica o resultado
-transNum :: NumExpr -> GenM Temp
-transNum (Var v) = return (varName v)
-transNum (Num n) = do
-  t <- newTemp
-  emit (MOVEI t n)
-  return t
-transNum (Neg e) = do
-  a <- transNum e
-  z <- newTemp
-  emit (MOVEI z 0)
-  t <- newTemp
-  emit (OP Minus t z a)
-  return t
-transNum (BinOp o l r) = do
-  a <- transNum l
-  b <- transNum r
-  t <- newTemp
-  emit (OP (tacOp o) t a b)
-  return t
-transNum (NumReal _) = error "por fazer: reais (precisa dos tipos)"
-transNum (Str _)     = error "por fazer: strings"
+-- transExpr(expr, table, dest): codigo que deixa o valor de expr em dest
+transExpr :: Table -> NumExpr -> Temp -> GenM [Instr]
+transExpr table (Var v) dest =
+  return [MOVE dest (lookupVar table v)]
+transExpr _ (Num n) dest =
+  return [MOVEI dest n]
+transExpr table (Neg e) dest = do
+  t1 <- newTemp
+  t2 <- newTemp
+  code1 <- transExpr table e t1
+  return (code1 ++ [MOVEI t2 0, OP Minus dest t2 t1])
+transExpr table (BinOp o l r) dest = do
+  t1 <- newTemp
+  t2 <- newTemp
+  code1 <- transExpr table l t1
+  code2 <- transExpr table r t2
+  return (code1 ++ code2 ++ [OP (tacOp o) dest t1 t2])
+transExpr _ (NumReal _) _ = error "por fazer: reais (precisa dos tipos)"
+transExpr _ (Str _)     _ = error "por fazer: strings"
+
+--  Expressões boolenas
+transCond :: Table -> BoolExpr -> Label -> Label -> GenM [Instr]
+transCond table (Or cond1 cond2) ltrue lfalse = do 
+  label2 <- newLabel 
+  code1 <- transCond table cond1 ltrue label2
+  code2 <- transCond table cond2 ltrue lfalse
+  return (code1 ++ [LABEL label2] ++ code2)
+transCond table (And cond1 cond2) ltrue lfalse = do 
+  label2 <- newLabel 
+  code1 <- transCond table cond1 label2 lfalse
+  code2 <- transCond table cond2 ltrue lfalse
+  return (code1 ++ [LABEL label2] ++ code2)  
+transCond table (Cmp o l r) ltrue lfalse= do 
+  t1 <- newTemp
+  t2 <- newTemp 
+  code1 <- transExpr table l t1
+  code2 <- transExpr table r t2
+  return (code1 ++ code2 ++ [COND t1 (relOp o) t2 ltrue lfalse])
+transCond _ (BoolLit True) ltrue _ = do
+  return [JUMP ltrue]
+transCond _ (BoolLit False) _ lfalse = do
+  return [JUMP lfalse]
+transCond table (Not cond) ltrue lfalse =
+  transCond table cond lfalse ltrue
+
 
 tacOp :: Op -> TacOp
 tacOp Add    = Plus
@@ -77,3 +132,11 @@ tacOp IntDiv = Divide
 tacOp Mod    = Modulo
 tacOp Div    = error "por fazer: divisao real (precisa dos tipos)"
 
+relOp :: String -> RelOp
+relOp "="  = REq
+relOp "<>" = RNe
+relOp "<"  = RLt
+relOp "<=" = RLe
+relOp ">"  = RGt
+relOp ">=" = RGe
+relOp s    = error ("comparador desconhecido: " ++ s)

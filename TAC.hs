@@ -32,9 +32,9 @@ showInstr (MOVE d s)       = ind (d ++ " := " ++ s)
 showInstr (MOVEI d n)      = ind (d ++ " := " ++ show n)
 showInstr (OP o d a b)     = ind (d ++ " := " ++ a ++ " " ++ opSym o ++ " " ++ b)
 showInstr (LABEL l)        = l ++ ":"
-showInstr (JUMP l)         = ind ("goto " ++ l)
+showInstr (JUMP l)         = ind ("JUMP " ++ l)
 showInstr (COND a r b t f) = ind (intercalate " "
-                               ["if", a, relSym r, b, "goto", t, "else goto", f])
+                               ["COND", a, relSym r, b, t, f])
 
 ind :: String -> String
 ind = ("    " ++)

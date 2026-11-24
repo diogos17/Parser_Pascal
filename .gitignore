@@ -2,3 +2,6 @@
 *.o
 *.zip
 ReadMe.pdf
+Lexer.hs
+Parser.hs
+pascalParser
