@@ -34,6 +34,11 @@ newTemp = do
   put (t + 1, l)
   return ("t" ++ show t)
 
+popTemp :: Int -> GenM ()
+popTemp n = do
+  (t, l) <- get
+  put (t - n, l)
+
 newLabel :: GenM Label
 newLabel = do
   (t, l) <- get
@@ -88,12 +93,14 @@ transExpr table (Neg e) dest = do
   t1 <- newTemp
   t2 <- newTemp
   code1 <- transExpr table e t1
+  popTemp 2
   return (code1 ++ [MOVEI t2 0, OP Minus dest t2 t1])
 transExpr table (BinOp o l r) dest = do
   t1 <- newTemp
   t2 <- newTemp
   code1 <- transExpr table l t1
   code2 <- transExpr table r t2
+  popTemp 2
   return (code1 ++ code2 ++ [OP (tacOp o) dest t1 t2])
 transExpr _ (NumReal _) _ = error "por fazer: reais (precisa dos tipos)"
 transExpr _ (Str _)     _ = error "por fazer: strings"
@@ -115,6 +122,7 @@ transCond table (Cmp o l r) ltrue lfalse= do
   t2 <- newTemp 
   code1 <- transExpr table l t1
   code2 <- transExpr table r t2
+  popTemp 2
   return (code1 ++ code2 ++ [COND t1 (relOp o) t2 ltrue lfalse])
 transCond _ (BoolLit True) ltrue _ = do
   return [JUMP ltrue]
