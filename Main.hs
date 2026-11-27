@@ -1,14 +1,14 @@
 module Main where
 
+import Check
+import CodeGen
+import Lexer
+import MIPS
+import Parser
+import Pretty
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
-
-import Lexer
-import Parser
-import Check
-import Pretty
 import TAC
-import CodeGen
 
 -- main :: IO ()
 -- main = do
@@ -20,14 +20,16 @@ import CodeGen
 --       mapM_ (hPutStrLn stderr . ("Erro: " ++)) errs -- se tiver erros imprime-os
 --       exitFailure
 
-
 main :: IO ()
 main = do
   src <- getContents
   let ast = parse (alexScanTokens src)
   case checkProgram ast of
-    []   -> putStr (printTAC (genProgram ast))
+    [] -> do
+      let tac = genProgram ast
+          mips = genMips tac
+      writeFile "output.asm" mips
+      putStr (printTAC tac)
     errs -> do
       mapM_ (hPutStrLn stderr . ("Erro: " ++)) errs
       exitFailure
- 
