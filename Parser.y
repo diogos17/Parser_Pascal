@@ -113,6 +113,7 @@ boolExpr : boolExpr "or" boolExpr        { Or $1 $3 }
          | "not" boolExpr                { Not $2 }
          | '(' boolExpr ')'              { $2 }
          | boolean_lit                   { BoolLit $1 }
+         | id                            { BoolVar $1 }
 
 -- ===== Expressoes numericas (e strings) =====
 numExpr : id                             { Var $1 }

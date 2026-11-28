@@ -1,12 +1,16 @@
 program testewhile;
-var i, soma : integer;
+var 
+  i, soma : integer;
+  bool : boolean;
 begin
   i := 1;
   soma := 0;
-  while i <= 4 do
+  bool := i <= 4;
+  while bool do
   begin
     if i mod 2 = 0 then
       soma := soma + i;
-    i := i + 1
+    i := i + 1;
+    bool := i<=4;
   end
 end.

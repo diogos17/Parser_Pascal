@@ -32,6 +32,7 @@ data BoolExpr
     | Not BoolExpr
     | Cmp String NumExpr NumExpr
     | BoolLit Bool
+    | BoolVar String
     deriving (Show, Eq)
 
 

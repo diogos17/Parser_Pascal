@@ -20,7 +20,7 @@ buildTable vars = [(n, "v_" ++ n) | VarDecl ns _ <- vars, n <- ns]
 lookupVar :: Table -> String -> Temp
 lookupVar table v = case lookup v table of
   Just t  -> t
-  Nothing -> error ("variavel nao declarada: " ++ v)
+  Nothing -> error ("variavel nao declarada: " ++ v) -- redondante pois ja foi feito no check mas fica ca na mesma
 
 genProgram :: Program -> [Instr]
 genProgram (Program _ vars body) =
@@ -47,13 +47,20 @@ newLabel = do
 
 
 -- ===== Comandos =====
--- transStm(stm, table): lista de instrucoes do comando
---Notas: <- é para associar um valor a um monad;
+-- transCmd(cmd, table): lista de instrucoes do comando
+--Notas: "<-"" é para associar um valor a um monad;
 transCmd :: Table -> Cmd -> GenM [Instr]
 transCmd table (Assign v e) = do
   let dest = lookupVar table v    -- dest = lookup(id, table)
   code <- transExpr table e dest
-  return code         
+  return code
+transCmd table (AssignBool v e) = do
+  ltrue <- newLabel
+  lfalse <- newLabel
+  lend <- newLabel
+  let dest = lookupVar table v
+  code <- transCond table e ltrue lfalse
+  return (code ++ [LABEL ltrue, MOVEI dest 1, JUMP lend, LABEL lfalse, MOVEI dest 0, LABEL lend])
 transCmd table (Block cs) = do
   codes <- mapM (transCmd table) cs              -- code_1 ... code_n
   return (concat codes)                          -- code_1 ++ ... ++ code_n
@@ -124,6 +131,10 @@ transCond table (Cmp o l r) ltrue lfalse= do
   code2 <- transExpr table r t2
   popTemp 2
   return (code1 ++ code2 ++ [COND t1 (relOp o) t2 ltrue lfalse])
+transCond table (BoolVar v) ltrue lfalse = do
+  z <- newTemp
+  popTemp 1
+  return [MOVEI z 0, COND (lookupVar table v) RNe z ltrue lfalse]
 transCond _ (BoolLit True) ltrue _ = do
   return [JUMP ltrue]
 transCond _ (BoolLit False) _ lfalse = do

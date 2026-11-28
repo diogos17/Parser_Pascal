@@ -6,3 +6,4 @@ Lexer.hs
 Parser.hs
 pascalParser
 todo.txt
+output.asm

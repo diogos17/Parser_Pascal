@@ -1,14 +1,14 @@
 module Main where
 
-import Check
-import CodeGen
 import Lexer
-import MIPS
 import Parser
+import Check
 import Pretty
+import TAC
+import CodeGen
+import MIPS
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
-import TAC
 
 -- main :: IO ()
 -- main = do

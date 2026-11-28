@@ -3,8 +3,6 @@ module TAC where
 import Data.List (intercalate)
 
 -- Codigo de tres enderecos
--- NOTA: ajusta os nomes e as instrucoes ao conjunto dado nas aulas teoricas.
-
 type Temp  = String   -- temporarios (t0, t1, ...) e variaveis (v_x)
 type Label = String   -- etiquetas (L0, L1, ...)
 
