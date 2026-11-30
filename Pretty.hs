@@ -54,6 +54,7 @@ boolTree (And l r)     = Node "And" [boolTree l, boolTree r]
 boolTree (Not e)       = Node "Not" [boolTree e]
 boolTree (Cmp o l r)   = Node ("Cmp " ++ o) [numTree l, numTree r]
 boolTree (BoolLit b)   = Node ("Bool " ++ map toLower (show b)) []
+boolTree (BoolVar v)   = Node ("Var " ++ v) []
 
 -- ===== Expressoes numericas =====
 numTree :: NumExpr -> Tree

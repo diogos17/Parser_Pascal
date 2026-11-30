@@ -6,6 +6,7 @@ begin
   i := 1;
   soma := 0;
   bool := i <= 4;
+  Write('ola', bool, 1+3);
   while bool do
   begin
     if i mod 2 = 0 then

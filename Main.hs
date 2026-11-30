@@ -9,27 +9,26 @@ import CodeGen
 import MIPS
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
+import System.Environment (getArgs)
 
--- main :: IO ()
--- main = do
---   src <- getContents
---   let ast = parse (alexScanTokens src)  --arvore
---   case checkProgram ast of
---     []   -> putStr (printProgram ast) -- se nao der erros da print à arvore
---     errs -> do
---       mapM_ (hPutStrLn stderr . ("Erro: " ++)) errs -- se tiver erros imprime-os
---       exitFailure
 
+-- Uso:
+--   ./pascalParser < prog.pas          -> escreve o codigo de 3 enderecos
+--   ./pascalParser -ast < prog.pas     -> escreve a arvore sintatica
 main :: IO ()
 main = do
-  src <- getContents
+  args <- getArgs
+  src  <- getContents
   let ast = parse (alexScanTokens src)
   case checkProgram ast of
-    [] -> do
-      let tac = genProgram ast
-          mips = genMips tac
-      writeFile "output.asm" mips
-      putStr (printTAC tac)
+    []   -> if "-ast" `elem` args
+              then putStr (printProgram ast)
+              else do 
+                let tac = genProgram ast
+                --     mips = genMips tac
+                -- writeFile "output.asm" mips
+                putStr (printTAC tac)
     errs -> do
       mapM_ (hPutStrLn stderr . ("Erro: " ++)) errs
       exitFailure
+ 

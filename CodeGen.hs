@@ -3,6 +3,7 @@ module CodeGen (genProgram) where
 import AST
 import TAC
 import Control.Monad.State (State, evalState, get, put)
+import Data.Char (toLower)
 
 -- Os contadores (temporarios, etiquetas) vivem num State.
 -- As funcoes de traducao DEVOLVEM a lista de instrucoes (como no slide),
@@ -11,16 +12,21 @@ type Counters = (Int, Int)
 type GenM     = State Counters
 
 -- Tabela: nome da variavel Pascal -> temporario que a representa
-type Table = [(String, Temp)]
+type Table = [(String, (Temp, Type))]
 
 buildTable :: [VarDecl] -> Table
-buildTable vars = [(n, "v_" ++ n) | VarDecl ns _ <- vars, n <- ns]
+buildTable vars = [(n, ("v_" ++ n, t)) | VarDecl ns t <- vars, n <- ns]
 
 -- lookup(id, table) do slide. O Check ja garantiu que a variavel existe.
 lookupVar :: Table -> String -> Temp
 lookupVar table v = case lookup v table of
-  Just t  -> t
+  Just (t, _)  -> t
   Nothing -> error ("variavel nao declarada: " ++ v) -- redondante pois ja foi feito no check mas fica ca na mesma
+
+lookupType :: Table -> String -> Type
+lookupType table v = case lookup v table of
+  Just (_, ty) -> ty
+  Nothing -> error ("variavel nao declarada: " ++ v)
 
 genProgram :: Program -> [Instr]
 genProgram (Program _ vars body) =
@@ -87,7 +93,51 @@ transCmd table (While cond cmd) = do
   code1 <- transCond table cond ltrue lfalse
   code2 <- transCmd table cmd
   return ([LABEL loop] ++ code1 ++ [LABEL ltrue] ++ code2 ++ [JUMP loop, LABEL lfalse])
-transCmd _ _ = error "por fazer"
+
+transCmd _ (Write name []) = do
+  temp <- newTemp
+  popTemp 1
+  let str = if map toLower name == "writeln" then "\n" else ""
+  return [MOVES temp str, WRITE "write_str" temp]
+transCmd table (Write name (ArgNum arg: args)) = do -- BoolVar entra aqui por causa do conflito do parser, mas dá bem na mesma
+  dest <- newTemp
+  code <- transExpr table arg dest
+  popTemp 1
+  rest <- transCmd table (Write name args)
+  return (code ++ [WRITE (writeFun (exprType table arg)) dest] ++ rest)
+transCmd table (Write name (ArgBool arg: args)) = do
+  ltrue <- newLabel
+  lfalse <- newLabel
+  lend <- newLabel
+  dest <- newTemp
+  code <- transCond table arg ltrue lfalse
+  rest <- transCmd table (Write name args)
+  popTemp 1
+  return (code ++ [LABEL ltrue, MOVEI dest 1, JUMP lend, LABEL lfalse, MOVEI dest 0, LABEL lend, WRITE "write_bool" dest] ++ rest)
+--fazer aqui string:
+-- transCmd _ (Write name []) = do
+--   temp <- newTemp
+--   popTemp 1
+--   let str = if map toLower name == "writeln" then "\n" else ""
+--   return [MOVES temp str, WRITE "write_str" temp]
+-- transCmd table (Write name (ArgNum arg: args)) = do -- BoolVar entra aqui por causa do conflito do parser, mas dá bem na mesma
+--   dest <- newTemp
+--   code <- transExpr table arg dest
+--   popTemp 1
+--   rest <- transCmd table (Write name args)
+--   return (code ++ [WRITE (writeFun (exprType table arg)) dest] ++ rest)
+-- transCmd table (Write name (ArgBool arg: args)) = do
+--   ltrue <- newLabel
+--   lfalse <- newLabel
+--   lend <- newLabel
+--   dest <- newTemp
+--   code <- transCond table arg ltrue lfalse
+--   rest <- transCmd table (Write name args)
+--   popTemp 1
+--   return (code ++ [LABEL ltrue, MOVEI dest 1, JUMP lend, LABEL lfalse, MOVEI dest 0, LABEL lend, WRITE "write_bool" dest] ++ rest)
+-- transCmd _ _ = error "por fazer"
+
+
 
 -- ===== Expressoes numericas =====
 -- transExpr(expr, table, dest): codigo que deixa o valor de expr em dest
@@ -109,8 +159,8 @@ transExpr table (BinOp o l r) dest = do
   code2 <- transExpr table r t2
   popTemp 2
   return (code1 ++ code2 ++ [OP (tacOp o) dest t1 t2])
-transExpr _ (NumReal _) _ = error "por fazer: reais (precisa dos tipos)"
-transExpr _ (Str _)     _ = error "por fazer: strings"
+transExpr _ (Str s) dest = return [MOVES dest s]
+transExpr _ (NumReal r) dest = return [MOVER dest r]
 
 --  Expressões boolenas
 transCond :: Table -> BoolExpr -> Label -> Label -> GenM [Instr]
@@ -159,3 +209,34 @@ relOp "<=" = RLe
 relOp ">"  = RGt
 relOp ">=" = RGe
 relOp s    = error ("comparador desconhecido: " ++ s)
+
+
+exprType :: Table -> NumExpr -> Type
+exprType table (Var v)       = lookupType table v
+exprType _     (Num _)       = TInt
+exprType _     (NumReal _)   = TReal
+exprType _     (Str _)       = TString
+exprType table (Neg e)       = exprType table e
+exprType table (BinOp o l r) = case o of
+  Div    -> TReal
+  IntDiv -> TInt
+  Mod    -> TInt
+  _      -> arith (exprType table l) (exprType table r)
+  where
+    arith TString _   = TString
+    arith TInt    TInt = TInt
+    arith _       _   = TReal
+
+-- tipo da funcao write consuante o argumento
+writeFun :: Type -> Label
+writeFun TInt    = "write_int"
+writeFun TReal   = "write_real"
+writeFun TString = "write_str"
+writeFun TBool   = "write_bool"
+
+
+readFun :: Type -> Label
+readFun TInt    = "read_int"
+readFun TReal   = "read_real"
+readFun TString = "read_str"
+readFun TBool   = "read_bool"
