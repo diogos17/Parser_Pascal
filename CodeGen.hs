@@ -114,29 +114,8 @@ transCmd table (Write name (ArgBool arg: args)) = do
   rest <- transCmd table (Write name args)
   popTemp 1
   return (code ++ [LABEL ltrue, MOVEI dest 1, JUMP lend, LABEL lfalse, MOVEI dest 0, LABEL lend, WRITE "write_bool" dest] ++ rest)
---fazer aqui string:
--- transCmd _ (Write name []) = do
---   temp <- newTemp
---   popTemp 1
---   let str = if map toLower name == "writeln" then "\n" else ""
---   return [MOVES temp str, WRITE "write_str" temp]
--- transCmd table (Write name (ArgNum arg: args)) = do -- BoolVar entra aqui por causa do conflito do parser, mas dá bem na mesma
---   dest <- newTemp
---   code <- transExpr table arg dest
---   popTemp 1
---   rest <- transCmd table (Write name args)
---   return (code ++ [WRITE (writeFun (exprType table arg)) dest] ++ rest)
--- transCmd table (Write name (ArgBool arg: args)) = do
---   ltrue <- newLabel
---   lfalse <- newLabel
---   lend <- newLabel
---   dest <- newTemp
---   code <- transCond table arg ltrue lfalse
---   rest <- transCmd table (Write name args)
---   popTemp 1
---   return (code ++ [LABEL ltrue, MOVEI dest 1, JUMP lend, LABEL lfalse, MOVEI dest 0, LABEL lend, WRITE "write_bool" dest] ++ rest)
--- transCmd _ _ = error "por fazer"
-
+transCmd table (Read _ vs) =
+  return [READ (readFun (lookupType table v)) (lookupVar table v) | v <- vs]
 
 
 -- ===== Expressoes numericas =====
@@ -239,4 +218,4 @@ readFun :: Type -> Label
 readFun TInt    = "read_int"
 readFun TReal   = "read_real"
 readFun TString = "read_str"
-readFun TBool   = "read_bool"
+readFun TBool   = error "Booleano nao pode ser lido" -- ja verificado no check 

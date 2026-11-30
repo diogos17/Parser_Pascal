@@ -40,7 +40,7 @@ showInstr (JUMP l)         = ind ("JUMP " ++ l)
 showInstr (COND a r b t f) = ind (intercalate " "
                                ["COND", a, relSym r, b, t, f])
 showInstr (WRITE l t) = ind ("Call " ++ l ++ " " ++ t)
-showInstr (READ l t) = ind ("Call " ++ l ++ " " ++ t)
+showInstr (READ l t) = ind (t ++ " = " ++ l ++ "()")
 
 
 ind :: String -> String
