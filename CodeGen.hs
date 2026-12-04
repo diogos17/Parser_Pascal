@@ -11,17 +11,24 @@ import Data.Char (toLower)
 type Counters = (Int, Int)
 type GenM     = State Counters
 
+
 -- Tabela: nome da variavel Pascal -> temporario que a representa
 type Table = [(String, (Temp, Type))]
 
 buildTable :: [VarDecl] -> Table
-buildTable vars = [(n, ("v_" ++ n, t)) | VarDecl ns t <- vars, n <- ns]
+buildTable vars = [(n, (varName t n, t)) | VarDecl ns t <- vars, n <- ns]
+
+varName :: Type -> String -> Temp
+varName TReal n = "fv_" ++ n
+varName _     n = "v_" ++ n
 
 -- lookup(id, table) do slide. O Check ja garantiu que a variavel existe.
 lookupVar :: Table -> String -> Temp
 lookupVar table v = case lookup v table of
   Just (t, _)  -> t
   Nothing -> error ("variavel nao declarada: " ++ v) -- redondante pois ja foi feito no check mas fica ca na mesma
+
+
 
 lookupType :: Table -> String -> Type
 lookupType table v = case lookup v table of
@@ -39,6 +46,12 @@ newTemp = do
   (t, l) <- get
   put (t + 1, l)
   return ("t" ++ show t)
+
+newTempT :: Type -> GenM Temp
+newTempT ty = do
+  (t, l) <- get
+  put (t + 1, l)
+  return ((case ty of TReal -> "f"; _ -> "t") ++ show t)
 
 popTemp :: Int -> GenM ()
 popTemp n = do
@@ -100,7 +113,7 @@ transCmd _ (Write name []) = do
   let str = if map toLower name == "writeln" then "\n" else ""
   return [MOVES temp str, WRITE "write_str" temp]
 transCmd table (Write name (ArgNum arg: args)) = do -- BoolVar entra aqui por causa do conflito do parser, mas dá bem na mesma
-  dest <- newTemp
+  dest <- newTempT (exprType table arg)
   code <- transExpr table arg dest
   popTemp 1
   rest <- transCmd table (Write name args)
@@ -126,14 +139,15 @@ transExpr table (Var v) dest =
 transExpr _ (Num n) dest =
   return [MOVEI dest n]
 transExpr table (Neg e) dest = do
-  t1 <- newTemp
-  t2 <- newTemp
+  let ty = exprType table e
+  t1 <- newTempT ty
+  t2 <- newTempT ty
   code1 <- transExpr table e t1
   popTemp 2
   return (code1 ++ [MOVEI t2 0, OP Minus dest t2 t1])
 transExpr table (BinOp o l r) dest = do
-  t1 <- newTemp
-  t2 <- newTemp
+  t1 <- newTempT (exprType table l )
+  t2 <- newTempT ( exprType table r)
   code1 <- transExpr table l t1
   code2 <- transExpr table r t2
   popTemp 2
@@ -154,8 +168,8 @@ transCond table (And cond1 cond2) ltrue lfalse = do
   code2 <- transCond table cond2 ltrue lfalse
   return (code1 ++ [LABEL label2] ++ code2)  
 transCond table (Cmp o l r) ltrue lfalse= do 
-  t1 <- newTemp
-  t2 <- newTemp 
+  t1 <- newTempT (exprType table l)
+  t2 <- newTempT (exprType table r)
   code1 <- transExpr table l t1
   code2 <- transExpr table r t2
   popTemp 2
@@ -178,7 +192,7 @@ tacOp Sub    = Minus
 tacOp Mul    = Times
 tacOp IntDiv = Divide
 tacOp Mod    = Modulo
-tacOp Div    = error "por fazer: divisao real (precisa dos tipos)"
+tacOp Div    = FDivide
 
 relOp :: String -> RelOp
 relOp "="  = REq

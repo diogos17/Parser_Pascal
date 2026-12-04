@@ -6,11 +6,15 @@ import Data.List (intercalate)
 type Temp  = String   -- temporarios (t0, t1, ...) e variaveis (v_x)
 type Label = String   -- etiquetas (L0, L1, ...)
 
-data TacOp = Plus | Minus | Times | Divide | Modulo
+data TacOp = Plus | Minus | Times | Divide| FDivide | Modulo
   deriving (Show, Eq)
 
 data RelOp = REq | RNe | RLt | RLe | RGt | RGe
   deriving (Show, Eq)
+
+isRealName :: String -> Bool
+isRealName ('f' : _) = True
+isRealName _ = False
 
 data Instr
   = MOVE  Temp Temp                    -- dst = src
@@ -50,7 +54,8 @@ opSym :: TacOp -> String
 opSym Plus   = "+"
 opSym Minus  = "-"
 opSym Times  = "*"
-opSym Divide = "/"
+opSym Divide = "div"
+opSym FDivide = "/"
 opSym Modulo = "%"
 
 relSym :: RelOp -> String
